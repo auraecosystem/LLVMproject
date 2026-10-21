@@ -1336,6 +1336,23 @@ constexpr EnumStringDef<VecDescData, 3> VecFuncDefs_LIBMVEC_AARCH64[] = {
 constexpr auto VecFuncs_LIBMVEC_AARCH64 =
     BUILD_ENUM_STRINGS(VecFuncDefs_LIBMVEC_AARCH64);
 
+constexpr EnumStringDef<VecDescData, 3> VecFuncDefs_LLVM_X86[] = {
+#define TLI_DEFINE_LLVM_X86_VECFUNCS
+#include "llvm/Analysis/VecFuncs.def"
+#undef TLI_DEFINE_LLVM_X86_VECFUNCS
+};
+constexpr auto VecFuncs_LLVM_X86 = BUILD_ENUM_STRINGS(VecFuncDefs_LLVM_X86);
+
+constexpr EnumStringDef<VecDescData, 3> VecFuncDefs_LLVM_AARCH64[] = {
+#define TLI_DEFINE_LLVM_AARCH64_VECFUNCS
+#define TLI_DEFINE_VECFUNC(SCAL, VEC, VF, MASK, VABI_PREFIX, CC)               \
+  {{SCAL, VEC, VABI_PREFIX}, {VF, MASK, CC}},
+#include "llvm/Analysis/VecFuncs.def"
+#undef TLI_DEFINE_LLVM_AARCH64_VECFUNCS
+};
+constexpr auto VecFuncs_LLVM_AARCH64 =
+    BUILD_ENUM_STRINGS(VecFuncDefs_LLVM_AARCH64);
+
 constexpr EnumStringDef<VecDescData, 3> VecFuncDefs_MASSV[] = {
 #define TLI_DEFINE_MASSV_VECFUNCS
 #include "llvm/Analysis/VecFuncs.def"
@@ -1429,6 +1446,21 @@ void TargetLibraryInfoImpl::addVectorizableFunctionsFromVecLib(
     case llvm::Triple::aarch64:
     case llvm::Triple::aarch64_be:
       addVectorizableFunctions(VecFuncs_LIBMVEC_AARCH64);
+      break;
+    }
+    break;
+  }
+  case VectorLibrary::LLVM: {
+    switch (TargetTriple.getArch()) {
+    default:
+      break;
+    case llvm::Triple::x86:
+    case llvm::Triple::x86_64:
+      addVectorizableFunctions(VecFuncs_LLVM_X86);
+      break;
+    case llvm::Triple::aarch64:
+    case llvm::Triple::aarch64_be:
+      addVectorizableFunctions(VecFuncs_LLVM_AARCH64);
       break;
     }
     break;
