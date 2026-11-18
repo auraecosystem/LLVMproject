@@ -14,6 +14,7 @@
 #include "llvm/IR/Instructions.h"
 #include "llvm/IR/Operator.h"
 #include "llvm/Support/KnownBits.h"
+#include "llvm/Support/KnownFPClass.h"
 #include "gtest/gtest.h"
 
 using namespace llvm;
@@ -2617,6 +2618,33 @@ TEST_F(ConstantRangeTest, FromKnownBits) {
   ConstantRange CR2(APInt(8, 68), APInt(8, 110 + 1));
   EXPECT_EQ(CR2, ConstantRange::fromKnownBits(Known, /*signed*/false));
   EXPECT_EQ(CR2, ConstantRange::fromKnownBits(Known, /*signed*/true));
+}
+
+TEST_F(ConstantRangeTest, FromKnownFPClass) {
+  const fltSemantics &Sem = APFloat::IEEEhalf();
+  auto Range = [](uint64_t Lo, uint64_t Hi) {
+    return ConstantRange(APInt(16, Lo), APInt(16, Hi));
+  };
+  auto Check = [&](FPClassTest Classes, const ConstantRange &Unsigned,
+                   const ConstantRange &Signed) {
+    KnownFPClass Known(Classes);
+    EXPECT_EQ(Unsigned, ConstantRange::fromKnownFPClass(Known, Sem,
+                                                        /*IsSigned=*/false));
+    EXPECT_EQ(Signed, ConstantRange::fromKnownFPClass(Known, Sem,
+                                                      /*IsSigned=*/true));
+  };
+
+  ConstantRange Full16 = ConstantRange::getFull(16);
+  Check(fcAllFlags, Full16, Full16);
+  Check(fcPosZero, Range(0x0000, 0x0001), Range(0x0000, 0x0001));
+  Check(fcNegZero, Range(0x8000, 0x8001), Range(0x8000, 0x8001));
+  Check(fcPosInf, Range(0x7C00, 0x7C01), Range(0x7C00, 0x7C01));
+  Check(fcPositive, Range(0x0000, 0x7C01), Range(0x0000, 0x7C01));
+  Check(fcNegative, Range(0x8000, 0xFC01), Range(0x8000, 0xFC01));
+  Check(fcPosSubnormal | fcPosZero, Range(0x0000, 0x0400),
+        Range(0x0000, 0x0400));
+  // Unknown sign: unsigned is [+0.0, -0.0], signed is [-0.0, +0.0].
+  Check(fcZero, Range(0x0000, 0x8001), Range(0x8000, 0x0001));
 }
 
 TEST_F(ConstantRangeTest, FromKnownBitsExhaustive) {

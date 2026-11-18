@@ -1221,6 +1221,72 @@ define i1 @fpclass_test_normal_multiuse(float %num) {
   ret i1 %res
 }
 
+; A nonzero mantissa does not map to an fpclass mask, since normals can have
+; either. These only fold from the known class of the source.
+define i1 @f32_mantissa_ne_zero__sub(float nofpclass(nan inf zero norm) %a) {
+; CHECK-LABEL: define i1 @f32_mantissa_ne_zero__sub(
+; CHECK-SAME: float nofpclass(nan inf zero norm) [[A:%.*]]) {
+; CHECK-NEXT:    [[I32:%.*]] = bitcast float [[A]] to i32
+; CHECK-NEXT:    [[MANT:%.*]] = and i32 [[I32]], 8388607
+; CHECK-NEXT:    [[CMP:%.*]] = icmp ne i32 [[MANT]], 0
+; CHECK-NEXT:    ret i1 [[CMP]]
+;
+  %i32 = bitcast float %a to i32
+  %mant = and i32 %i32, 8388607
+  %cmp = icmp ne i32 %mant, 0
+  ret i1 %cmp
+}
+
+define i1 @f32_mantissa_ne_zero__sub_nan(float nofpclass(inf zero norm) %a) {
+; CHECK-LABEL: define i1 @f32_mantissa_ne_zero__sub_nan(
+; CHECK-SAME: float nofpclass(inf zero norm) [[A:%.*]]) {
+; CHECK-NEXT:    [[I32:%.*]] = bitcast float [[A]] to i32
+; CHECK-NEXT:    [[MANT:%.*]] = and i32 [[I32]], 8388607
+; CHECK-NEXT:    [[CMP:%.*]] = icmp ne i32 [[MANT]], 0
+; CHECK-NEXT:    ret i1 [[CMP]]
+;
+  %i32 = bitcast float %a to i32
+  %mant = and i32 %i32, 8388607
+  %cmp = icmp ne i32 %mant, 0
+  ret i1 %cmp
+}
+
+define i1 @f32_mantissa_ne_zero__zero_inf(float nofpclass(nan sub norm) %a) {
+; CHECK-LABEL: define i1 @f32_mantissa_ne_zero__zero_inf(
+; CHECK-SAME: float nofpclass(nan sub norm) [[A:%.*]]) {
+; CHECK-NEXT:    ret i1 false
+;
+  %i32 = bitcast float %a to i32
+  %mant = and i32 %i32, 8388607
+  %cmp = icmp ne i32 %mant, 0
+  ret i1 %cmp
+}
+
+define i1 @f32_mantissa_eq_zero__zero_inf(float nofpclass(nan sub norm) %a) {
+; CHECK-LABEL: define i1 @f32_mantissa_eq_zero__zero_inf(
+; CHECK-SAME: float nofpclass(nan sub norm) [[A:%.*]]) {
+; CHECK-NEXT:    ret i1 true
+;
+  %i32 = bitcast float %a to i32
+  %mant = and i32 %i32, 8388607
+  %cmp = icmp eq i32 %mant, 0
+  ret i1 %cmp
+}
+
+define i1 @f32_mantissa_ne_zero__norm(float nofpclass(nan inf zero sub) %a) {
+; CHECK-LABEL: define i1 @f32_mantissa_ne_zero__norm(
+; CHECK-SAME: float nofpclass(nan inf zero sub) [[A:%.*]]) {
+; CHECK-NEXT:    [[I32:%.*]] = bitcast float [[A]] to i32
+; CHECK-NEXT:    [[MANT:%.*]] = and i32 [[I32]], 8388607
+; CHECK-NEXT:    [[CMP:%.*]] = icmp ne i32 [[MANT]], 0
+; CHECK-NEXT:    ret i1 [[CMP]]
+;
+  %i32 = bitcast float %a to i32
+  %mant = and i32 %i32, 8388607
+  %cmp = icmp ne i32 %mant, 0
+  ret i1 %cmp
+}
+
 declare void @usei32(i32)
 declare void @usei1(i1)
 

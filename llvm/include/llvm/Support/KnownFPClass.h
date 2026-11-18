@@ -441,6 +441,12 @@ public:
   /// Report known bits for a float with provided semantics.
   LLVM_ABI KnownBits toKnownBits(const fltSemantics &FltSemantics) const;
 
+  LLVM_ABI std::pair<APInt, APInt>
+  toUnsignedRange(const fltSemantics &FltSemantics) const;
+
+  LLVM_ABI std::pair<APInt, APInt>
+  toSignedRange(const fltSemantics &FltSemantics) const;
+
   /// Report known values for fadd
   LLVM_ABI static KnownFPClass fadd(const KnownFPClass &LHS,
                                     const KnownFPClass &RHS, RoundingMode RM,
