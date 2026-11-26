@@ -82,6 +82,10 @@ public:
   llvm::Expected<std::unique_ptr<CompilerInstance>>
   CreateDevice(OffloadType Type);
 
+  /// The HIP runtime the driver detected for the HIP compilation, or empty
+  /// if no HIP installation was found.
+  llvm::StringRef getHIPRuntimePath() const { return HIPRuntimePath; }
+
 private:
   llvm::Expected<std::unique_ptr<CompilerInstance>>
   create(std::string TT, std::vector<const char *> &ClangArgv);
@@ -96,6 +100,7 @@ private:
   llvm::StringRef DeviceSDKPath;
 
   std::string OffloadCUID;
+  std::string HIPRuntimePath;
 
   std::optional<std::function<DriverCompilationFn>> CompilationCB;
 };

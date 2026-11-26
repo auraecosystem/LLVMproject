@@ -352,12 +352,12 @@ int main(int argc, const char **argv) {
         std::move(CI), std::move(DeviceCI), OffloadKind));
 
     const char *RuntimeLib = UseHip ? "libamdhip64.so" : "libcudart.so";
-    if (DevicePath.empty()) {
-      ExitOnErr(Interp->LoadDynamicLibrary(RuntimeLib));
-    } else {
-      std::string RuntimeLibPath = DevicePath + "/lib/" + RuntimeLib;
-      ExitOnErr(Interp->LoadDynamicLibrary(RuntimeLibPath.c_str()));
-    }
+    std::string RuntimeLibPath = RuntimeLib;
+    if (UseHip && !CB.getHIPRuntimePath().empty())
+      RuntimeLibPath = CB.getHIPRuntimePath().str();
+    else if (!DevicePath.empty())
+      RuntimeLibPath = DevicePath + "/lib/" + RuntimeLib;
+    ExitOnErr(Interp->LoadDynamicLibrary(RuntimeLibPath.c_str()));
   } else {
     Interp =
         ExitOnErr(clang::Interpreter::create(std::move(CI), std::move(IEB)));
