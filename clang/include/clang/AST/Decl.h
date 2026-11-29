@@ -2850,6 +2850,7 @@ public:
 
   /// Determines whether this function is known not to throw, through
   /// a non-throwing exception specification or a 'nothrow' attribute.
+  /// Returns \c false for unresolved exception specifications.
   bool isNothrow() const;
 
   /// True if the function was a definition but its body was skipped.
