@@ -25,6 +25,8 @@ public:
   virtual void emitSparcRegisterIgnore(unsigned reg){};
   /// Emit ".register <reg>, #scratch".
   virtual void emitSparcRegisterScratch(unsigned reg){};
+  /// Emit ".register <reg>, <name>".
+  virtual void emitSparcRegisterName(unsigned reg, StringRef Name) {}
 };
 
 // This part is for ascii assembly output
@@ -35,15 +37,23 @@ public:
   SparcTargetAsmStreamer(MCStreamer &S, formatted_raw_ostream &OS);
   void emitSparcRegisterIgnore(unsigned reg) override;
   void emitSparcRegisterScratch(unsigned reg) override;
+  void emitSparcRegisterName(unsigned reg, StringRef Name) override;
 };
 
 // This part is for ELF object output
 class SparcTargetELFStreamer : public SparcTargetStreamer {
+  bool Is64Bit;
+  // Whether a register symbol was emitted for each of %g0-%g7.
+  bool HasRegisterSymbol[8] = {};
+
+  void emitRegisterSymbol(unsigned reg, StringRef Name);
+
 public:
   SparcTargetELFStreamer(MCStreamer &S, const MCSubtargetInfo &STI);
   MCELFStreamer &getStreamer();
   void emitSparcRegisterIgnore(unsigned reg) override {}
-  void emitSparcRegisterScratch(unsigned reg) override {}
+  void emitSparcRegisterScratch(unsigned reg) override;
+  void emitSparcRegisterName(unsigned reg, StringRef Name) override;
 };
 } // end namespace llvm
 

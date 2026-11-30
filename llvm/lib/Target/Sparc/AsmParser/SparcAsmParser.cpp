@@ -8,6 +8,7 @@
 
 #include "MCTargetDesc/SparcMCAsmInfo.h"
 #include "MCTargetDesc/SparcMCTargetDesc.h"
+#include "MCTargetDesc/SparcTargetStreamer.h"
 #include "TargetInfo/SparcTargetInfo.h"
 #include "llvm/ADT/SmallVector.h"
 #include "llvm/ADT/StringRef.h"
@@ -63,6 +64,14 @@ class SparcAsmParser : public MCTargetAsmParser {
 
   enum class TailRelocKind { Load_GOT, Add_TLS, Load_TLS, Call_TLS };
 
+  // How each of %g0-%g7 was declared by .register in 64-bit code.
+  struct GlobalRegDecl {
+    bool Declared = false;
+    bool Ignore = false;
+    std::string Name; // Empty for #scratch.
+  };
+  GlobalRegDecl GlobalRegDecls[8];
+
   /// @name Auto-generated Match Functions
   /// {
 
@@ -82,6 +91,7 @@ class SparcAsmParser : public MCTargetAsmParser {
   bool parseInstruction(ParseInstructionInfo &Info, StringRef Name,
                         SMLoc NameLoc, OperandVector &Operands) override;
   ParseStatus parseDirective(AsmToken DirectiveID) override;
+  bool parseDirectiveRegister();
   bool parseExprWithSpecifier(const MCExpr *&Res, SMLoc &E);
   bool parseDataExpr(const MCExpr *&Res) override;
 
@@ -932,14 +942,68 @@ bool SparcAsmParser::parseInstruction(ParseInstructionInfo &Info,
   return false;
 }
 
+/// parseDirectiveRegister
+///  ::= .register %g[2367], {#scratch|#ignore|symbolname}
+bool SparcAsmParser::parseDirectiveRegister() {
+  const char *Syntax =
+      "register syntax is .register %g[2367],{#scratch|symbolname|#ignore}";
+
+  SMLoc RegLoc = getLoc();
+  MCRegister Reg;
+  SMLoc S, E;
+  if (!tryParseRegister(Reg, S, E).isSuccess() ||
+      (Reg != SP::G2 && Reg != SP::G3 && Reg != SP::G6 && Reg != SP::G7))
+    return Error(RegLoc, Syntax);
+  if (parseToken(AsmToken::Comma, Syntax))
+    return true;
+
+  SMLoc NameLoc = getLoc();
+  bool Ignore = false;
+  StringRef Name;
+  if (parseOptionalToken(AsmToken::Hash)) {
+    StringRef Kind;
+    if (Parser.parseIdentifier(Kind) || (Kind != "scratch" && Kind != "ignore"))
+      return Error(NameLoc, Syntax);
+    Ignore = Kind == "ignore";
+  } else if (Parser.parseIdentifier(Name)) {
+    return Error(NameLoc, Syntax);
+  }
+  if (parseEOL())
+    return true;
+
+  // Like GNU as, a register may be declared again only in the same way, and
+  // its symbol may not be defined elsewhere. Only 64-bit code records the
+  // declaration.
+  if (is64Bit()) {
+    GlobalRegDecl &Decl = GlobalRegDecls[MRI.getEncodingValue(Reg) & 7];
+    if (Decl.Declared) {
+      if (Decl.Ignore != Ignore || Decl.Name != Name)
+        return Error(RegLoc, "redefinition of global register");
+    } else {
+      if (!Name.empty() && getContext().lookupSymbol(Name))
+        return Error(NameLoc, "register symbol '" + Name + "' already defined");
+      Decl.Declared = true;
+      Decl.Ignore = Ignore;
+      Decl.Name = Name.str();
+    }
+  }
+
+  auto &TS = static_cast<SparcTargetStreamer &>(
+      *getParser().getStreamer().getTargetStreamer());
+  if (Ignore)
+    TS.emitSparcRegisterIgnore(Reg);
+  else if (Name.empty())
+    TS.emitSparcRegisterScratch(Reg);
+  else
+    TS.emitSparcRegisterName(Reg, Name);
+  return false;
+}
+
 ParseStatus SparcAsmParser::parseDirective(AsmToken DirectiveID) {
   StringRef IDVal = DirectiveID.getString();
 
-  if (IDVal == ".register") {
-    // For now, ignore .register directive.
-    Parser.eatToEndOfStatement();
-    return ParseStatus::Success;
-  }
+  if (IDVal == ".register")
+    return parseDirectiveRegister();
   if (IDVal == ".proc") {
     // For compatibility, ignore this directive.
     // (It's supposed to be an "optimization" in the Sun assembler)

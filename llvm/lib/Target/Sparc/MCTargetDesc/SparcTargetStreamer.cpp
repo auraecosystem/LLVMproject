@@ -14,9 +14,13 @@
 #include "SparcInstPrinter.h"
 #include "SparcMCTargetDesc.h"
 #include "llvm/BinaryFormat/ELF.h"
+#include "llvm/MC/MCContext.h"
 #include "llvm/MC/MCELFObjectWriter.h"
+#include "llvm/MC/MCExpr.h"
 #include "llvm/MC/MCRegister.h"
+#include "llvm/MC/MCRegisterInfo.h"
 #include "llvm/MC/MCSubtargetInfo.h"
+#include "llvm/MC/MCSymbolELF.h"
 #include "llvm/Support/FormattedStream.h"
 
 using namespace llvm;
@@ -59,9 +63,16 @@ void SparcTargetAsmStreamer::emitSparcRegisterScratch(unsigned reg) {
      << ", #scratch\n";
 }
 
+void SparcTargetAsmStreamer::emitSparcRegisterName(unsigned reg,
+                                                   StringRef Name) {
+  OS << "\t.register %"
+     << StringRef(SparcInstPrinter::getRegisterName(reg)).lower() << ", "
+     << Name << '\n';
+}
+
 SparcTargetELFStreamer::SparcTargetELFStreamer(MCStreamer &S,
                                                const MCSubtargetInfo &STI)
-    : SparcTargetStreamer(S) {
+    : SparcTargetStreamer(S), Is64Bit(STI.getTargetTriple().isArch64Bit()) {
   ELFObjectWriter &W = getStreamer().getWriter();
   unsigned EFlags = W.getELFHeaderEFlags();
 
@@ -72,4 +83,37 @@ SparcTargetELFStreamer::SparcTargetELFStreamer(MCStreamer &S,
 
 MCELFStreamer &SparcTargetELFStreamer::getStreamer() {
   return static_cast<MCELFStreamer &>(Streamer);
+}
+
+// Like GNU as, record a 64-bit application register declared as scratch or
+// with a name in an STT_SPARC_REGISTER symbol, so that the linker can check
+// that its uses agree. The symbol is undefined and its value is the register
+// number. A scratch register's symbol has an empty name. 32-bit objects get no
+// such symbols, and neither does a register declared #ignore.
+void SparcTargetELFStreamer::emitRegisterSymbol(unsigned reg, StringRef Name) {
+  if (!Is64Bit)
+    return;
+
+  MCContext &Ctx = getStreamer().getContext();
+  unsigned RegNo = Ctx.getRegisterInfo()->getEncodingValue(reg);
+  assert(RegNo < 8 && "not a global register");
+  // A function using the register declares it again, so emit it once.
+  if (HasRegisterSymbol[RegNo])
+    return;
+  HasRegisterSymbol[RegNo] = true;
+
+  auto *Sym = static_cast<MCSymbolELF *>(
+      Name.empty() ? Ctx.createLocalSymbol(Name) : Ctx.getOrCreateSymbol(Name));
+  getStreamer().emitAssignment(Sym, MCConstantExpr::create(RegNo, Ctx));
+  getStreamer().emitSymbolAttribute(Sym, MCSA_Global);
+  Sym->setType(ELF::STT_SPARC_REGISTER);
+}
+
+void SparcTargetELFStreamer::emitSparcRegisterScratch(unsigned reg) {
+  emitRegisterSymbol(reg, "");
+}
+
+void SparcTargetELFStreamer::emitSparcRegisterName(unsigned reg,
+                                                   StringRef Name) {
+  emitRegisterSymbol(reg, Name);
 }
