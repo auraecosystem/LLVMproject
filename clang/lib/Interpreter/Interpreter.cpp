@@ -29,6 +29,7 @@
 #include "clang/Driver/Compilation.h"
 #include "clang/Driver/Driver.h"
 #include "clang/Driver/Job.h"
+#include "clang/Driver/RocmInstallationDetector.h"
 #include "clang/Driver/Tool.h"
 #include "clang/Frontend/CompilerInstance.h"
 #include "clang/Frontend/FrontendAction.h"
@@ -365,6 +366,17 @@ IncrementalCompilerBuilder::create(std::string TT,
   Driver.setCheckInputsExist(false); // the input comes from mem buffers
   llvm::ArrayRef<const char *> RF = llvm::ArrayRef(ClangArgv);
   std::unique_ptr<driver::Compilation> Compilation(Driver.BuildCompilation(RF));
+
+  if (Compilation->hasOffloadToolChain<driver::Action::OFK_HIP>()) {
+    driver::RocmInstallationDetector Rocm(Driver, llvm::Triple(TT),
+                                          Compilation->getArgs());
+    if (Rocm.hasHIPRuntime()) {
+      llvm::SmallString<256> Path(Rocm.getLibPath());
+      llvm::sys::path::append(Path, "libamdhip64.so");
+      if (Driver.getVFS().exists(Path))
+        HIPRuntimePath = std::string(Path);
+    }
+  }
 
   if (CompilationCB)
     if (auto Err = (*CompilationCB)(*Compilation.get()))
