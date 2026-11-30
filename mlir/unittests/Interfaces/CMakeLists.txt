@@ -32,6 +32,10 @@ add_mlir_unittest(MLIRSideEffectInterfacesTests
 )
 mlir_target_link_libraries(MLIRSideEffectInterfacesTests
   PRIVATE
+  MLIRAnalysisBase
   MLIRAnalysisManager
+  MLIRArithDialect
+  MLIRDLTIDialect
+  MLIRParser
   MLIRSideEffectInterfaces
 )
