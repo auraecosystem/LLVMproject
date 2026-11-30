@@ -17,6 +17,8 @@
 #include "llvm/ADT/ScopedHashTable.h"
 #include "llvm/Analysis/AssumptionCache.h"
 #include "llvm/Analysis/DomConditionCache.h"
+#include "llvm/Analysis/LoopAccessAnalysis.h"
+#include "llvm/Analysis/ScalarEvolution.h"
 #include "llvm/Analysis/SimplifyQuery.h"
 #include "llvm/Analysis/ValueTracking.h"
 #include "llvm/IR/Instruction.h"
@@ -31,8 +33,9 @@
 using namespace llvm;
 using namespace llvm::PatternMatch;
 
-static bool tryToImproveAlign(
-    const DataLayout &DL, Instruction *I,
+static void tryToImproveAlign(
+    const DataLayout &DL, Instruction *I, bool &ChangedAlign,
+    bool &ChangedValues,
     function_ref<Align(Value *PtrOp, Align OldAlign, Align PrefAlign)> Fn) {
 
   if (auto *PtrOp = getLoadStorePointerOperand(I)) {
@@ -42,7 +45,8 @@ static bool tryToImproveAlign(
     Align NewAlign = Fn(PtrOp, OldAlign, PrefAlign);
     if (NewAlign > OldAlign) {
       setLoadStoreAlignment(I, NewAlign);
-      return true;
+      ChangedAlign = true;
+      return;
     }
   }
 
@@ -52,32 +56,34 @@ static bool tryToImproveAlign(
     Align ActualAlign = Fn(PtrOp, Align(1), Align(1));
     if (Const->ult(ActualAlign.value())) {
       I->replaceAllUsesWith(Constant::getNullValue(I->getType()));
-      return true;
+      ChangedValues = true;
+      return;
     }
     if (Const->uge(
             APInt::getBitsSetFrom(Const->getBitWidth(), Log2(ActualAlign)))) {
       I->replaceAllUsesWith(I->getOperand(0));
-      return true;
+      ChangedValues = true;
+      return;
     }
   }
   if (match(I, m_Trunc(m_PtrToIntOrAddr(m_Value(PtrOp))))) {
     Align ActualAlign = Fn(PtrOp, Align(1), Align(1));
     if (Log2(ActualAlign) >= I->getType()->getScalarSizeInBits()) {
       I->replaceAllUsesWith(Constant::getNullValue(I->getType()));
-      return true;
+      ChangedValues = true;
+      return;
     }
   }
 
   IntrinsicInst *II = dyn_cast<IntrinsicInst>(I);
   if (!II)
-    return false;
+    return;
 
   if (!isa<MemIntrinsic>(II) &&
       II->getIntrinsicID() != Intrinsic::masked_load &&
       II->getIntrinsicID() != Intrinsic::masked_store)
-    return false;
+    return;
 
-  bool Changed = false;
   for (unsigned ArgNo = 0; ArgNo != II->arg_size(); ++ArgNo) {
     Value *Arg = II->getArgOperand(ArgNo);
     if (!Arg->getType()->isPointerTy())
@@ -94,9 +100,8 @@ static bool tryToImproveAlign(
 
     II->addParamAttr(ArgNo,
                      Attribute::getWithAlignment(II->getContext(), NewAlign));
-    Changed = true;
+    ChangedAlign = true;
   }
-  return Changed;
 }
 
 using ScopedHT =
@@ -112,9 +117,11 @@ struct AlignmentScope {
       : BB(N->getBlock()), Iter(N->begin()), End(N->end()), Scope(Table) {}
 };
 
-bool inferAlignment(Function &F, AssumptionCache &AC, DominatorTree &DT) {
+static PreservedAnalyses inferAlignment(Function &F, AssumptionCache &AC,
+                                        DominatorTree &DT) {
   const DataLayout &DL = F.getDataLayout();
-  bool Changed = false;
+  bool ChangedAlign = false;
+  bool ChangedValues = false;
 
   DomConditionCache DC;
   // Register all conditions before querying known bits, because function block
@@ -127,13 +134,14 @@ bool inferAlignment(Function &F, AssumptionCache &AC, DominatorTree &DT) {
   // pass first, because it may improve the alignments we infer below.
   for (BasicBlock &BB : F) {
     for (Instruction &I : BB) {
-      Changed |= tryToImproveAlign(
-          DL, &I, [&](Value *PtrOp, Align OldAlign, Align PrefAlign) {
-            if (PrefAlign > OldAlign)
-              return std::max(OldAlign,
-                              tryEnforceAlignment(PtrOp, PrefAlign, DL));
-            return OldAlign;
-          });
+      tryToImproveAlign(DL, &I, ChangedAlign, ChangedValues,
+                        [&](Value *PtrOp, Align OldAlign, Align PrefAlign) {
+                          if (PrefAlign > OldAlign)
+                            return std::max(
+                                OldAlign,
+                                tryEnforceAlignment(PtrOp, PrefAlign, DL));
+                          return OldAlign;
+                        });
     }
   }
 
@@ -183,11 +191,12 @@ bool inferAlignment(Function &F, AssumptionCache &AC, DominatorTree &DT) {
     AlignmentScope &Top = Stack.back();
     if (Top.BB) {
       for (Instruction &I : *Top.BB) {
-        Changed |= tryToImproveAlign(
-            DL, &I, [&](Value *PtrOp, Align OldAlign, Align PrefAlign) {
-              return std::max(InferFromKnownBits(I, PtrOp),
-                              InferFromBasePointer(PtrOp, OldAlign));
-            });
+        tryToImproveAlign(DL, &I, ChangedAlign, ChangedValues,
+                          [&](Value *PtrOp, Align OldAlign, Align PrefAlign) {
+                            return std::max(
+                                InferFromKnownBits(I, PtrOp),
+                                InferFromBasePointer(PtrOp, OldAlign));
+                          });
       }
       Top.BB = nullptr;
     }
@@ -198,14 +207,20 @@ bool inferAlignment(Function &F, AssumptionCache &AC, DominatorTree &DT) {
       Stack.pop_back();
   }
 
-  return Changed;
+  if (!ChangedAlign && !ChangedValues)
+    return PreservedAnalyses::all();
+
+  PreservedAnalyses PA;
+  PA.preserveSet<CFGAnalyses>();
+  PA.preserve<ScalarEvolutionAnalysis>();
+  if (!ChangedValues)
+    PA.preserve<LoopAccessAnalysis>();
+  return PA;
 }
 
 PreservedAnalyses InferAlignmentPass::run(Function &F,
                                           FunctionAnalysisManager &AM) {
   AssumptionCache &AC = AM.getResult<AssumptionAnalysis>(F);
   DominatorTree &DT = AM.getResult<DominatorTreeAnalysis>(F);
-  inferAlignment(F, AC, DT);
-  // Changes to alignment shouldn't invalidated analyses.
-  return PreservedAnalyses::all();
+  return inferAlignment(F, AC, DT);
 }
