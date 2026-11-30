@@ -65,6 +65,9 @@ public:
   /// Run all the necessary steps to read, optimize and rewrite the binary.
   Error run();
 
+  /// Write run stats and resource usage as JSON to \p Path.
+  Error writeReportJSON(StringRef Path);
+
   /// Diff this instance against another one. Non-const since we may run passes
   /// to fold identical functions.
   void compare(RewriteInstance &RI2);
