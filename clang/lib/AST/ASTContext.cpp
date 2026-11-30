@@ -2817,13 +2817,10 @@ unsigned ASTContext::getMinGlobalAlignOfVar(uint64_t Size,
   // Make the default handling as that of a non-weak definition in the
   // current translation unit.
   bool HasNonWeakDef = !VD || (VD->hasDefinition() && !VD->isWeak());
-  unsigned Align = getTargetInfo().getMinGlobalAlign(Size, HasNonWeakDef);
-  // In CUDA/HIP device compilation, also apply the host's minimum to a
-  // variable defined here. The storage of other declarations may come from an
-  // object built without the host's rule.
-  if (LangOpts.CUDAIsDevice && AuxTarget && VD && HasNonWeakDef)
-    Align = std::max(Align, AuxTarget->getMinGlobalAlign(Size, HasNonWeakDef));
-  return Align;
+  // Apply the host's minimum only when querying an actual variable in a
+  // device translation unit.
+  return getTargetInfo().getMinGlobalAlignForVar(
+      Size, HasNonWeakDef, LangOpts.CUDAIsDevice && VD ? AuxTarget : nullptr);
 }
 
 CharUnits ASTContext::getOffsetOfBaseWithVBPtr(const CXXRecordDecl *RD) const {

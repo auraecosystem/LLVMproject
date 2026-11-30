@@ -756,6 +756,11 @@ public:
     return MinGlobalAlign;
   }
 
+  /// Return the minimum alignment of a variable. In CUDA/HIP device code,
+  /// HostTarget may supply an additional minimum for a non-weak definition.
+  unsigned getMinGlobalAlignForVar(uint64_t Size, bool HasNonWeakDef,
+                                   const TargetInfo *HostTarget) const;
+
   /// Return the largest alignment for which a suitably-sized allocation with
   /// '::operator new(size_t)' is guaranteed to produce a correctly-aligned
   /// pointer.
