@@ -1636,7 +1636,7 @@ bool Parser::HandlePragmaLoopHint(LoopHint &Hint) {
           Hint.StateLoc =
               new (Actions.Context) IdentifierLoc(StateLoc, StateInfo);
 
-        PP.Lex(Tok); // Identifier
+        TryConsumeToken(tok::identifier);
       }
 
       // Tokens following an error in an ill-formed constant expression will
