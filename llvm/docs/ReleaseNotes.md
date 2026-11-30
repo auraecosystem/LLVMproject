@@ -418,6 +418,25 @@ Makes programs 10x faster by doing Special New Thing.
 
 ### Changes to the MIPS Backend
 
+* Many fixes for MIPS I and other CPUs before MIPS32, covering f64 loads,
+  stores and spills, FP to integer conversions, `sqrt`, use of odd FPRs for
+  single precision, and the load delay slot, FPU delay slot and HI/LO hazards.
+  The assembler also accepts more of the GNU as instruction forms and macros
+  for these CPUs.
+* Improved support for constrained floating point, including compares,
+  conversions, and arithmetic on microMIPS, MIPS16 and R5900.
+  `llvm.get.rounding` and `llvm.set.rounding` are now supported.
+* FP compares on MIPS R6 now produce 0/1 booleans like integer compares,
+  fixing wrong results from inverted compares.
+* `-mips-compact-branches=never` (Clang's `-mcompact-branches=never`) is now
+  honored for calls on R6.
+* In PIC code, the integrated assembler now uses the local GOT sequence for
+  `la` and `jal` of a local symbol defined later in the file, as GNU as does.
+* Fixed miscompiles and crashes in atomic min/max before MIPS IV, double-word
+  shifts, O32 f32 stack arguments, MSA constant splats on big-endian, inline
+  asm operands bound to `$0`-`$31`, `fneg` in legacy abs mode, and branch
+  expansion.
+
 ### Changes to the PowerPC Backend
 
 ### Changes to the RISC-V Backend
@@ -447,6 +466,26 @@ Makes programs 10x faster by doing Special New Thing.
 * Added `-mcpu=chipsalliance-veer-eh1` for the CHIPS Alliance VeeR EH1
   processor, with a scheduling model.
 * The behavior of i128 arguments with the LP64E ABI now matches gcc.
+
+### Changes to the SPARC Backend
+
+* Added support for constrained floating point, with FSR use and FP
+  exceptions modeled on FP instructions.
+* Added 64-bit atomics for 32-bit V9 code in V8+ mode, matching GCC.
+* PIC code now uses GOTDATA_OP relocations for address loads, as GCC does.
+  This fixes glibc's `ld.so` built with Clang on Linux sparc64.
+* The DWARF location of thread-local variables now uses a DTP-relative
+  offset, so gdb can read them.
+* Fixed miscompiles in 32-bit returns of values demoted to sret (such as
+  fp128), underaligned i64 loads and stores, leaf procedure CFI and live-ins,
+  unsigned to FP conversions of 0 when rounding down, and strict fp128
+  compares.
+* The assembler now emits relocations for symbolic immediates instead of
+  crashing. Register names are now case-sensitive like GNU as, out-of-range
+  `%rN` names are rejected, and bad register names get clearer errors. Trap
+  numbers are now printed in full.
+* The CPU and feature tables are now generated from TableGen into a SPARC
+  TargetParser, which Clang also uses.
 
 ### Changes to the WebAssembly Backend
 
@@ -621,6 +660,10 @@ Makes programs 10x faster by doing Special New Thing.
   exception directory for ARM and ARM64 PE images, instead of the whole
   section. Previously, other data merged into `.pdata` was decoded as unwind
   entries, which could cause a fatal error.
+
+* `llvm-objdump` now infers V9 and VIS features from the SPARC ELF header, so
+  it can disassemble those instructions in 32-bit objects without `--mcpu` or
+  `--mattr`.
 
 ### Changes to LLDB
 
