@@ -212,9 +212,18 @@ def imm22Op : Operand<i32> {
   let EncoderMethod = "getImm22OpValue";
 }
 
+// The trap number field of Tcc is 8 bits.
+def TrapNumAsmOperand : AsmOperandClass {
+  let Name = "TrapNum";
+  let RenderMethod = "addImmOperands";
+  let DiagnosticType = "InvalidTrapNum";
+  let DiagnosticString = "trap number must be in the range [0, 255]";
+}
+
 def trapnum : Operand<i32> {
   let OperandType = "OPERAND_IMMEDIATE";
   let EncoderMethod = "getTrapNumOpValue";
+  let ParserMatchClass = TrapNumAsmOperand;
 }
 
 def MEMrr : Operand<iPTR> {
