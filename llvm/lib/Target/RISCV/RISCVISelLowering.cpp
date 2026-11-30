@@ -29186,6 +29186,7 @@ SDValue RISCVTargetLowering::LowerFormalArguments(
         "SiFive-CLIC-preemptible",
         "SiFive-CLIC-stack-swap",
         "SiFive-CLIC-preemptible-stack-swap",
+        "supervisor-stack-swap",
     };
     if (!llvm::is_contained(SupportedInterruptKinds, Kind))
       reportFatalUsageError(
