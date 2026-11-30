@@ -2817,7 +2817,10 @@ unsigned ASTContext::getMinGlobalAlignOfVar(uint64_t Size,
   // Make the default handling as that of a non-weak definition in the
   // current translation unit.
   bool HasNonWeakDef = !VD || (VD->hasDefinition() && !VD->isWeak());
-  return getTargetInfo().getMinGlobalAlign(Size, HasNonWeakDef);
+  // Apply the host's minimum only when querying an actual variable in a
+  // device translation unit.
+  return getTargetInfo().getMinGlobalAlignForVar(
+      Size, HasNonWeakDef, LangOpts.CUDAIsDevice && VD ? AuxTarget : nullptr);
 }
 
 CharUnits ASTContext::getOffsetOfBaseWithVBPtr(const CXXRecordDecl *RD) const {

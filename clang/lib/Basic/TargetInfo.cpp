@@ -434,6 +434,15 @@ bool TargetInfo::isTypeSigned(IntType T) {
   };
 }
 
+unsigned
+TargetInfo::getMinGlobalAlignForVar(uint64_t Size, bool HasNonWeakDef,
+                                    const TargetInfo *HostTarget) const {
+  unsigned Align = getMinGlobalAlign(Size, HasNonWeakDef);
+  if (HostTarget && HasNonWeakDef)
+    return std::max(Align, HostTarget->getMinGlobalAlign(Size, HasNonWeakDef));
+  return Align;
+}
+
 /// adjust - Set forced language options.
 /// Apply changes to the target information with respect to certain
 /// language options which change the target configuration and adjust
