@@ -1211,6 +1211,7 @@ static void combineIRFlags(Instruction &From, Value *To) {
                       "passed identical check");
     // For NDEBUG Compile.
     (void)Success;
+    combineMetadataForCSE(cast<Instruction>(To), &From, /*DoesKMove=*/false);
   }
 }
 
