@@ -292,6 +292,14 @@ void DependenceAnalysisWrapperPass::print(raw_ostream &OS,
       getAnalysis<LoopInfoWrapperPass>().getLoopInfo(), false);
 }
 
+void DependenceAnalysisPrinterPass::printPipeline(
+    raw_ostream &OS, function_ref<StringRef(StringRef)> MapClassName2PassName) {
+  static_cast<PassInfoMixin<DependenceAnalysisPrinterPass> *>(this)
+      ->printPipeline(OS, MapClassName2PassName);
+  if (NormalizeResults)
+    OS << "<normalized-results>";
+}
+
 PreservedAnalyses
 DependenceAnalysisPrinterPass::run(Function &F, FunctionAnalysisManager &FAM) {
   OS << "Printing analysis 'Dependence Analysis' for function '" << F.getName()
