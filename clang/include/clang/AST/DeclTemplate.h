@@ -2310,6 +2310,7 @@ protected:
 public:
 
   friend class ASTDeclReader;
+  friend class ASTDeclUnmerger;
   friend class ASTDeclWriter;
   friend class TemplateDeclInstantiator;
 
