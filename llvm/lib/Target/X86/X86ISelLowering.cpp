@@ -5287,7 +5287,8 @@ static SDValue getEXTEND_VECTOR_INREG(unsigned Opcode, const SDLoc &DL, EVT VT,
   return DAG.getNode(Opcode, DL, VT, In);
 }
 
-// Create OR(AND(LHS,MASK),AND(RHS,~MASK)) bit select pattern
+// Create OR(AND(LHS,MASK),AND(RHS,~MASK)) bit select pattern.
+// NOTE: Caller must freeze inputs to prevent AND(poison,0) -> poison folds.
 static SDValue getBitSelect(const SDLoc &DL, MVT VT, SDValue LHS, SDValue RHS,
                             SDValue Mask, SelectionDAG &DAG) {
   LHS = DAG.getNode(ISD::AND, DL, VT, LHS, Mask);
@@ -11434,13 +11435,22 @@ static SDValue lowerShuffleAsBitBlend(const SDLoc &DL, MVT VT, SDValue V1,
   unsigned EltSizeInBIts = VT.getScalarSizeInBits();
   APInt Zero = APInt::getZero(EltSizeInBIts);
   APInt AllOnes = APInt::getAllOnes(EltSizeInBIts);
+  APInt UndemandedV1 = APInt::getZero(Mask.size());
+  APInt UndemandedV2 = APInt::getZero(Mask.size());
   SmallVector<APInt, 16> MaskOps;
-  for (int i = 0, Size = Mask.size(); i < Size; ++i) {
-    if (Mask[i] >= 0 && Mask[i] != i && Mask[i] != i + Size)
+  for (int I = 0, Size = Mask.size(); I < Size; ++I) {
+    if (Mask[I] >= 0 && Mask[I] != I && Mask[I] != I + Size)
       return SDValue(); // Shuffled input!
-    MaskOps.push_back(Mask[i] < Size ? AllOnes : Zero);
+    if (0 <= Mask[I] && Mask[I] < Size)
+      UndemandedV2.setBit(Mask[I]);
+    else if (Size <= Mask[I])
+      UndemandedV1.setBit(Mask[I] - Size);
+    MaskOps.push_back(Mask[I] < Size ? AllOnes : Zero);
   }
   SDValue V1Mask = getConstVector(MaskOps, VT, DAG, DL);
+  // Freeze undemanded inputs to prevent AND(poison,0) -> poison folds.
+  V1 = DAG.getFreeze(V1, UndemandedV1, UndefPoisonKind::PoisonOnly);
+  V2 = DAG.getFreeze(V2, UndemandedV2, UndefPoisonKind::PoisonOnly);
   return getBitSelect(DL, VT, V1, V2, V1Mask, DAG);
 }
 
